@@ -18,13 +18,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (rawOps.length === 0) return res.status(400).json({ error: 'Nenhuma OP válida foi recebida.' });
     if (rawOps.length > 30000) return res.status(413).json({ error: 'Arquivo com quantidade de registros acima do limite permitido.' });
 
-    const ops = consolidarRegistrosPorOP(rawOps)
-      .filter((op) => gerarChaveOP(op) && op.data_programada && op.setor);
+    const ops = consolidarRegistrosPorOP(rawOps);
+    if (rawOps.some(op => !op || !gerarChaveOP(op)) || ops.some(op => !op.data_programada || !op.setor || !Number.isFinite(op.qtde) || Number(op.qtde) < 0)) return res.status(400).json({ error: 'Arquivo contém registros inválidos. A base anterior foi preservada.' });
 
     if (ops.length === 0) return res.status(400).json({ error: 'Nenhuma OP válida após a consolidação.' });
 
     const sql = getDb();
     const result = await sql.begin(async (tx) => {
+      await tx`LOCK TABLE registro_op IN SHARE ROW EXCLUSIVE MODE`;
       const currentRows = await tx`SELECT * FROM registro_op`;
       const currentByOP = new Map<string, Record<string, unknown>>();
       for (const row of currentRows) currentByOP.set(String(row.op || '').trim(), row);
