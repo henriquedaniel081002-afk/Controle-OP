@@ -36,11 +36,11 @@ A estrutura da tabela `usuarios` e os comandos para criar/alterar usuários deve
 ## Regras preservadas
 
 - Uma OP consolidada por número de OP.
-- Soma da quantidade quando uma OP aparece mais de uma vez no Excel.
-- Menor série inicial e maior série final.
+- Primeiro registro de cada OP no Excel, sem somar quantidades.
+- Importação das colunas Data, Setor, OP, Qtd. OP, Potência, Referência, Linha e Cliente.
 - Preservação de marcações de OPs que continuam existindo após nova importação.
 - Exclusão de OPs do banco quando elas deixam de existir no Excel importado.
-- Pesquisa por OP e intervalo de série.
+- Pesquisa por OP e dados do produto.
 - Registro de usuário e data de marcação.
 - Ranking de marcações por período.
 
