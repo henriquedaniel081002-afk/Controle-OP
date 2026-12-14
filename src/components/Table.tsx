@@ -21,9 +21,6 @@ interface OPResumo {
   cliente: string;
   qtde: number;
   setor: string;
-  serie: string | null;
-  serieInicial: number | null;
-  serieFinal: number | null;
   marcado: boolean;
   data_marcacao: string | null;
   usuario_marcacao: string | null;
@@ -41,43 +38,6 @@ interface SemanaResumo {
   rows: OPResumo[];
 }
 
-
-function normalizarNumeroSerie(valor: unknown): number | null {
-  if (valor === null || valor === undefined) return null;
-  const somenteNumeros = String(valor).replace(/\D/g, '');
-  if (!somenteNumeros) return null;
-  const numero = Number(somenteNumeros);
-  return Number.isFinite(numero) ? numero : null;
-}
-
-function obterIntervaloSerie(records: OPRecord[]): { inicio: number | null; fim: number | null } {
-  const seriesIniciais = records
-    .map(record => normalizarNumeroSerie(record.serie_inicial))
-    .filter((valor): valor is number => valor !== null);
-
-  const seriesFinais = records
-    .map(record => normalizarNumeroSerie(record.serie_final))
-    .filter((valor): valor is number => valor !== null);
-
-  if (seriesIniciais.length === 0 && seriesFinais.length === 0) {
-    return { inicio: null, fim: null };
-  }
-
-  const todosNumeros = [...seriesIniciais, ...seriesFinais];
-  const inicio = seriesIniciais.length > 0 ? Math.min(...seriesIniciais) : Math.min(...todosNumeros);
-  const fim = seriesFinais.length > 0 ? Math.max(...seriesFinais) : Math.max(...todosNumeros);
-
-  return {
-    inicio: Math.min(inicio, fim),
-    fim: Math.max(inicio, fim)
-  };
-}
-
-function buscaEstaNoIntervaloSerie(search: string, inicio: number | null, fim: number | null): boolean {
-  const numeroBuscado = normalizarNumeroSerie(search);
-  if (numeroBuscado === null || inicio === null || fim === null) return false;
-  return numeroBuscado >= inicio && numeroBuscado <= fim;
-}
 
 function formatarData(valor: string | null): string {
   if (!valor) return '-';
@@ -151,23 +111,6 @@ function montarPeriodoSemana(selectedMonth: string, week: number): { inicio: str
   };
 }
 
-function montarSerieAgrupada(records: OPRecord[], representante: OPRecord): string | null {
-  const intervalo = obterIntervaloSerie(records);
-
-  if (intervalo.inicio !== null || intervalo.fim !== null) {
-    const inicio = intervalo.inicio ?? intervalo.fim;
-    const fim = intervalo.fim ?? intervalo.inicio;
-
-    if (inicio === fim) return String(inicio);
-    return `${inicio} - ${fim}`;
-  }
-
-  const seriesTextuais = Array.from(new Set(records.map(record => record.serie).filter(Boolean))) as string[];
-  if (seriesTextuais.length > 0) return seriesTextuais.join(', ');
-
-  return representante.serie || null;
-}
-
 function montarResumoPorOP(records: OPRecord[]): OPResumo | null {
   const recordsOrdenados = [...records].sort((a, b) => String(a.data_programada || '').localeCompare(String(b.data_programada || '')));
   const representante = recordsOrdenados[0];
@@ -186,7 +129,6 @@ function montarResumoPorOP(records: OPRecord[]): OPResumo | null {
   const dataMarcacao = marcado ? registrosComMarcacao[0]?.data || null : null;
   const usuarioMarcacao = marcado ? registrosComMarcacao[0]?.usuario || null : null;
   const qtdeTotal = records.reduce((total, record) => total + Number(record.qtde || 0), 0);
-  const intervaloSerie = obterIntervaloSerie(records);
 
   return {
     op: representante.op,
@@ -197,9 +139,6 @@ function montarResumoPorOP(records: OPRecord[]): OPResumo | null {
     cliente: representante.cliente,
     qtde: qtdeTotal,
     setor: representante.setor,
-    serie: montarSerieAgrupada(records, representante),
-    serieInicial: intervaloSerie.inicio,
-    serieFinal: intervaloSerie.fim,
     marcado,
     data_marcacao: dataMarcacao,
     usuario_marcacao: usuarioMarcacao,
@@ -213,9 +152,6 @@ function montarResumoPorOP(records: OPRecord[]): OPResumo | null {
       record.setor,
       record.qtde,
       record.data_programada,
-      record.serie,
-      record.serie_inicial,
-      record.serie_final,
       normalizarMarcado(record) ? 'marcado' : 'pendente'
     ].join(' ')).join(' ')
   };
@@ -248,13 +184,9 @@ export default function Table({ data, selectedMonth, quickSearch, markFilter, se
       .filter(row => {
         if (!search) return true;
 
-        if (buscaEstaNoIntervaloSerie(search, row.serieInicial, row.serieFinal)) {
-          return true;
-        }
 
         const searchableFields = [
           row.op,
-          row.serie,
           row.dataBase,
           row.codigo_produto,
           row.potencia,
@@ -391,7 +323,6 @@ export default function Table({ data, selectedMonth, quickSearch, markFilter, se
                     <tr>
                       <th scope="col" className="w-[68px] px-3 py-3 text-center">Marcação</th>
                       <th scope="col" className="min-w-[82px] px-2.5 py-3">OP</th>
-                      <th scope="col" className="min-w-[124px] px-2.5 py-3">Série</th>
                       <th scope="col" className="min-w-[94px] px-2.5 py-3">Data</th>
                       <th scope="col" className="min-w-[106px] px-2.5 py-3">Código</th>
                       <th scope="col" className="min-w-[96px] px-2.5 py-3">Potência</th>
@@ -406,7 +337,7 @@ export default function Table({ data, selectedMonth, quickSearch, markFilter, se
                   <tbody className="divide-y divide-line">
                     {semana.rows.length === 0 ? (
                       <tr>
-                        <td colSpan={12} className="px-6 py-12 text-center">
+                        <td colSpan={11} className="px-6 py-12 text-center">
                           <div className="mx-auto max-w-md">
                             <p className="font-semibold text-ink">Nenhuma OP nesta semana</p>
                             <p className="mt-1 text-sm text-muted">Não há resultados para os filtros selecionados.</p>
@@ -452,7 +383,6 @@ export default function Table({ data, selectedMonth, quickSearch, markFilter, se
                                 </span>
                               </div>
                             </td>
-                            <td className="px-2.5 py-3 align-middle" title={row.serie || ''}><div className="font-mono text-xs font-medium text-detail">{row.serie || '-'}</div></td>
                             <td className="px-2.5 py-3 align-middle" title={formatarData(row.dataBase)}><div className="whitespace-nowrap font-mono text-xs text-detail">{formatarData(row.dataBase)}</div></td>
                             <td className="px-2.5 py-3 align-middle" title={row.codigo_produto || ''}><div className="font-semibold text-ink">{row.codigo_produto || '-'}</div></td>
                             <td className="px-2.5 py-3 align-middle" title={row.potencia || ''}><div className="max-w-[116px] break-words font-mono leading-5 text-detail">{row.potencia || '-'}</div></td>
@@ -528,7 +458,6 @@ export default function Table({ data, selectedMonth, quickSearch, markFilter, se
                         </div>
 
                         <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 text-sm">
-                          <div className="col-span-2 max-w-full sm:col-span-1"><dt className="text-xs font-bold uppercase tracking-[0.08em] text-subtle">Série</dt><dd className="mt-1 max-w-full break-words font-mono font-medium text-ink">{row.serie || '-'}</dd></div>
                           <div className="max-w-full"><dt className="text-xs font-bold uppercase tracking-[0.08em] text-subtle">Data programada</dt><dd className="mt-1 whitespace-nowrap font-mono text-detail">{formatarData(row.dataBase)}</dd></div>
                           <div className="max-w-full"><dt className="text-xs font-bold uppercase tracking-[0.08em] text-subtle">Código</dt><dd className="mt-1 max-w-full break-words font-semibold text-ink">{row.codigo_produto || '-'}</dd></div>
                           <div className="max-w-full"><dt className="text-xs font-bold uppercase tracking-[0.08em] text-subtle">Potência</dt><dd className="mt-1 max-w-full break-words font-mono text-detail">{row.potencia || '-'}</dd></div>
