@@ -13,22 +13,12 @@ export function gerarChaveOP(registro: Partial<OPRecord>): string {
   return String(registro.op || '').trim();
 }
 
-function compararDataProgramada(a?: string | null, b?: string | null): number {
-  return String(a || '9999-12-31').localeCompare(String(b || '9999-12-31'));
-}
-
-function numeroValido(valor: unknown): number | null {
-  if (valor === null || valor === undefined || valor === '') return null;
-  const numero = Number(valor);
-  return Number.isFinite(numero) ? numero : null;
-}
-
 export function consolidarRegistrosPorOP(ops: Partial<OPRecord>[]) {
   const byOP = new Map<string, Partial<OPRecord>>();
 
   for (const raw of ops) {
     const op = gerarChaveOP(raw);
-    if (!op) continue;
+    if (!op || byOP.has(op)) continue;
 
     const atual: Partial<OPRecord> = {
       op,
@@ -37,45 +27,15 @@ export function consolidarRegistrosPorOP(ops: Partial<OPRecord>[]) {
       potencia: String(raw.potencia || '').trim(),
       linha: String(raw.linha || '').trim(),
       cliente: String(raw.cliente || '').trim(),
-      qtde: Number(raw.qtde || 0),
+      qtde: raw.qtde === null || raw.qtde === undefined ? NaN : Number(raw.qtde),
       setor: String(raw.setor || '').trim(),
       chave_importacao: raw.chave_importacao ? String(raw.chave_importacao) : undefined,
-      serie_inicial: numeroValido(raw.serie_inicial),
-      serie_final: numeroValido(raw.serie_final),
-      serie: raw.serie ? String(raw.serie) : null,
+      serie_inicial: null,
+      serie_final: null,
+      serie: null,
     };
 
-    const existente = byOP.get(op);
-    if (!existente) {
-      byOP.set(op, atual);
-      continue;
-    }
-
-    const usarAtualComoBase = compararDataProgramada(atual.data_programada, existente.data_programada) < 0;
-    const base = usarAtualComoBase ? atual : existente;
-    const complemento = usarAtualComoBase ? existente : atual;
-
-    const iniciais = [existente.serie_inicial, atual.serie_inicial]
-      .map(numeroValido)
-      .filter((valor): valor is number => valor !== null);
-    const finais = [existente.serie_final, atual.serie_final]
-      .map(numeroValido)
-      .filter((valor): valor is number => valor !== null);
-
-    const serieInicial = iniciais.length ? Math.min(...iniciais) : null;
-    const serieFinal = finais.length ? Math.max(...finais) : null;
-
-    byOP.set(op, {
-      ...complemento,
-      ...base,
-      op,
-      qtde: Number(existente.qtde || 0) + Number(atual.qtde || 0),
-      serie_inicial: serieInicial,
-      serie_final: serieFinal,
-      serie: serieInicial !== null && serieFinal !== null
-        ? (serieInicial === serieFinal ? String(serieInicial) : `${serieInicial} - ${serieFinal}`)
-        : (base.serie || complemento.serie || null),
-    });
+    byOP.set(op, atual);
   }
 
   return Array.from(byOP.values());
