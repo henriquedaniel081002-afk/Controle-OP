@@ -407,13 +407,13 @@ export default function App() {
                   type="text"
                   value={quickSearch}
                   onChange={(e) => setQuickSearch(e.target.value)}
-                  placeholder="Buscar OP, série, produto, potência, linha, cliente ou setor..."
+                  placeholder="Buscar OP, produto, potência, linha, cliente ou setor..."
                   className="min-h-11 w-full rounded-xl border border-control bg-canvas/55 py-2.5 pr-4 pl-10 text-sm text-ink outline-none transition-colors focus:border-emerald/70"
                   aria-describedby="quick-search-help"
                 />
               </div>
               <p id="quick-search-help" className="mt-2 text-xs leading-5 text-subtle">
-                Ex.: buscar 311026 encontra a OP cuja faixa de série é 311024 - 311123.
+                Ex.: informe o número da OP ou o código do produto.
               </p>
             </div>
 
