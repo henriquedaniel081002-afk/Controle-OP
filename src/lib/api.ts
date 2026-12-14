@@ -67,52 +67,9 @@ export async function updateOPMarcadoByOP(op: string, marcado: boolean): Promise
   });
 }
 
-function compararDataProgramada(a?: string | null, b?: string | null): number {
-  return String(a || '9999-12-31').localeCompare(String(b || '9999-12-31'));
-}
-
-function consolidarAntesDoEnvio(ops: Partial<OPRecord>[]) {
-  const byOP = new Map<string, Partial<OPRecord>>();
-
-  for (const item of ops) {
-    const op = String(item.op || '').trim();
-    if (!op) continue;
-    const existente = byOP.get(op);
-    if (!existente) {
-      byOP.set(op, { ...item, op });
-      continue;
-    }
-
-    const usarAtualComoBase = compararDataProgramada(item.data_programada, existente.data_programada) < 0;
-    const base = usarAtualComoBase ? item : existente;
-    const complemento = usarAtualComoBase ? existente : item;
-    const iniciais = [existente.serie_inicial, item.serie_inicial]
-      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-    const finais = [existente.serie_final, item.serie_final]
-      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-    const serieInicial = iniciais.length ? Math.min(...iniciais) : null;
-    const serieFinal = finais.length ? Math.max(...finais) : null;
-
-    byOP.set(op, {
-      ...complemento,
-      ...base,
-      op,
-      qtde: Number(existente.qtde || 0) + Number(item.qtde || 0),
-      serie_inicial: serieInicial,
-      serie_final: serieFinal,
-      serie: serieInicial !== null && serieFinal !== null
-        ? (serieInicial === serieFinal ? String(serieInicial) : `${serieInicial} - ${serieFinal}`)
-        : (base.serie || complemento.serie || null),
-    });
-  }
-
-  return Array.from(byOP.values());
-}
-
 export async function syncOPsWithExcel(ops: Partial<OPRecord>[]): Promise<SyncResult> {
-  const consolidated = consolidarAntesDoEnvio(ops);
   return apiRequest<SyncResult>('/api/ops-sync', {
     method: 'POST',
-    body: JSON.stringify({ ops: consolidated }),
+    body: JSON.stringify({ ops }),
   });
 }
