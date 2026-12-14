@@ -13,21 +13,17 @@ type ColumnKey =
   | 'linha'
   | 'cliente'
   | 'qtde'
-  | 'setor'
-  | 'serieInicial'
-  | 'serieFinal';
+  | 'setor';
 
 const COLUMN_DEFINITIONS: { key: ColumnKey; label: string; aliases: string[] }[] = [
-  { key: 'op', label: 'OP-Pai', aliases: ['OP-Pai', 'OP Pai', 'OP'] },
-  { key: 'dataProgramada', label: 'Dt.Programada', aliases: ['Dt.Programada', 'Dt Programada', 'Data Programada'] },
-  { key: 'codigoProduto', label: 'Referência Prod.', aliases: ['Referência Prod.', 'Referencia Prod.', 'Referência Produto', 'Referencia Produto'] },
-  { key: 'potencia', label: 'Potência PA', aliases: ['Potência PA', 'Potencia PA'] },
-  { key: 'linha', label: 'Linha Prod', aliases: ['Linha Prod', 'Linha Produto'] },
-  { key: 'cliente', label: 'Nome Cliente', aliases: ['Nome Cliente', 'Cliente'] },
-  { key: 'qtde', label: 'Qtd.Programada', aliases: ['Qtd.Programada', 'Qtd Programada', 'Quantidade Programada'] },
-  { key: 'setor', label: 'Descr.Atividade', aliases: ['Descr.Atividade', 'Descr Atividade', 'Descrição Atividade', 'Descricao Atividade'] },
-  { key: 'serieInicial', label: 'Série Inicial', aliases: ['Série Inicial', 'Serie Inicial'] },
-  { key: 'serieFinal', label: 'Série Final', aliases: ['Série Final', 'Serie Final'] }
+  { key: 'op', label: 'OP', aliases: ['OP'] },
+  { key: 'dataProgramada', label: 'Data', aliases: ['Data'] },
+  { key: 'codigoProduto', label: 'Referência', aliases: ['Referência'] },
+  { key: 'potencia', label: 'Potência', aliases: ['Potência'] },
+  { key: 'linha', label: 'Linha', aliases: ['Linha'] },
+  { key: 'cliente', label: 'Cliente', aliases: ['Cliente'] },
+  { key: 'qtde', label: 'Qtd. OP', aliases: ['Qtd. OP'] },
+  { key: 'setor', label: 'Setor', aliases: ['Setor'] }
 ];
 
 function normalizarTexto(valor: string): string {
@@ -71,42 +67,8 @@ function limpar(valor: unknown): string {
 }
 
 function numero(valor: unknown): number {
-  if (valor === undefined || valor === null || valor === '') return 0;
-
-  const texto = String(valor)
-    .replace(/\./g, '')
-    .replace(',', '.')
-    .trim();
-
-  return Number(texto) || 0;
-}
-
-function numeroOuNull(valor: unknown): number | null {
-  if (valor === undefined || valor === null || valor === '') return null;
-  const valorNumerico = numero(valor);
-  return Number.isFinite(valorNumerico) && valorNumerico !== 0 ? valorNumerico : null;
-}
-
-function textoSerie(valor: unknown): string {
-  const texto = limpar(valor);
-  if (!texto) return '';
-
-  const numeroSerie = numeroOuNull(valor);
-  if (numeroSerie !== null) {
-    return String(numeroSerie);
-  }
-
-  return texto;
-}
-
-function montarSerie(inicial: unknown, final: unknown): string | null {
-  const serieInicial = textoSerie(inicial);
-  const serieFinal = textoSerie(final);
-
-  if (serieInicial && serieFinal) return `${serieInicial} - ${serieFinal}`;
-  if (serieInicial) return serieInicial;
-  if (serieFinal) return serieFinal;
-  return null;
+  if (valor === undefined || valor === null || valor === '') return NaN;
+  return typeof valor === 'number' ? valor : Number(String(valor).trim().replace(/\./g, '').replace(',', '.'));
 }
 
 function doisDigitos(valor: number): string {
@@ -401,7 +363,15 @@ export default function ExcelImport({ onImportComplete }: { onImportComplete: ()
           return item;
         });
 
+      const seen = new Set<string>();
       const opsToInsert: Partial<OPRecord>[] = rows
+        .filter(item => Object.values(item).some(value => limpar(value) !== ''))
+        .filter(item => {
+          const op = limpar(item[resolved.op]);
+          if (seen.has(op) && op) return false;
+          if (op) seen.add(op);
+          return true;
+        })
         .map(item => {
           const linha = {
             op: limpar(item[resolved.op]),
@@ -411,12 +381,12 @@ export default function ExcelImport({ onImportComplete }: { onImportComplete: ()
             linha: limpar(item[resolved.linha]),
             cliente: limpar(item[resolved.cliente]),
             qtde: numero(item[resolved.qtde]),
-            setor: limpar(item[resolved.setor]),
-            serie_inicial: numeroOuNull(item[resolved.serieInicial]),
-            serie_final: numeroOuNull(item[resolved.serieFinal]),
-            serie: montarSerie(item[resolved.serieInicial], item[resolved.serieFinal])
+            setor: limpar(item[resolved.setor])
           };
 
+          if (!linha.op || !linha.data_programada || !linha.setor || !Number.isFinite(linha.qtde) || linha.qtde < 0) {
+            throw new Error(`Registro inválido na OP ${linha.op || '(vazia)'}. Nenhum dado foi alterado.`);
+          }
           return {
             ...linha,
             status: 'pendente_impressao' as const,
@@ -425,11 +395,10 @@ export default function ExcelImport({ onImportComplete }: { onImportComplete: ()
             usuario_marcacao: null,
             chave_importacao: gerarChave(linha)
           };
-        })
-        .filter(op => op.op && op.data_programada && op.setor && op.qtde !== undefined && op.chave_importacao !== '||0|');
+        });
 
       if (opsToInsert.length === 0) {
-        throw new Error('Nenhuma linha válida encontrada. Verifique os dados do Excel, principalmente OP e Dt.Programada.');
+        throw new Error('Nenhuma linha válida encontrada. Verifique os dados do Excel, principalmente OP e Data.');
       }
       finishStep('validacao');
 
